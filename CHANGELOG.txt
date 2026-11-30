@@ -1,5 +1,10 @@
 Pint's Threat Meter - Changelog
 
+v1.2.5
+- The options window no longer pops up in a fight: right-click on the meter only opens it out of combat, and only for a
+  quick click (letting go of the right mouse button over the meter after turning the camera opened it).
+- Its close button always closes it, in a fight too.
+
 v1.2.4
 - Everyone in your group gets a bar on the mob you're watching, at 0 until they've done something, so a tank sees
   the others coming instead of only once they've built threat (pets show once they have some).

@@ -278,7 +278,13 @@ local function Build()
 	frame:SetClampedToScreen(true); frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
 	frame:SetScript("OnDragStart", function(self) if not db.locked then self:StartMoving() end end)
 	frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePos() end)
-	frame:SetScript("OnMouseUp", function(_, b) if b == "RightButton" then PTH.ToggleOptions() end end)
+	-- right-click opens the options - not in a fight (turning the camera with the right button let go over the meter and
+	-- opened them), and only for a real click, not a held button
+	frame:SetScript("OnMouseDown", function(self, b) if b == "RightButton" then self.rDown = GetTime() end end)
+	frame:SetScript("OnMouseUp", function(self, b)
+		if b == "RightButton" and self.rDown and GetTime() - self.rDown < 0.4 and not InCombatLockdown() then PTH.ToggleOptions() end
+		self.rDown = nil
+	end)
 	local head = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); head:SetPoint("TOPLEFT", 6, -5); head:SetText("Threat")
 	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); frame.title:SetPoint("LEFT", head, "RIGHT", 8, 0); frame.title:SetPoint("RIGHT", frame, "RIGHT", -6, 0); frame.title:SetJustifyH("RIGHT")
 	if db.pos then frame:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4]) else frame:SetPoint("CENTER", UIParent, "CENTER", 300, -120) end
@@ -401,6 +407,9 @@ function PTH.ToggleOptions()
 		opt:SetMovable(true); opt:EnableMouse(true); opt:RegisterForDrag("LeftButton")
 		opt:SetScript("OnDragStart", opt.StartMoving); opt:SetScript("OnDragStop", opt.StopMovingOrSizing)
 		tinsert(UISpecialFrames, "PintsThreatOptions")
+		-- (the template's close button goes through the game's panel code, which can refuse in a fight: just hide it)
+		local cb = opt.CloseButton or _G["PintsThreatOptionsCloseButton"]
+		if cb then cb:SetScript("OnClick", function() opt:Hide() end) end
 		local title = opt:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); title:SetPoint("TOP", 0, -5); title:SetText("|cffd4a017Pint's|r Threat Meter")
 		local function head(y, s) local h = opt:CreateFontString(nil, "OVERLAY", "GameFontNormal"); h:SetPoint("TOPLEFT", 16, y); h:SetText(s) end
 		head(-32, "Show")
