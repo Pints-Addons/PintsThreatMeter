@@ -1,5 +1,11 @@
 Pint's Threat Meter - Changelog
 
+v1.2.6
+- WoW Forever: when the game hides other players' threat numbers (battlegrounds, often in a fight), their bars are
+  put in order of how close each is to pulling aggro - tanking first - instead of alphabetically. Within the same
+  level, each hidden number is handed to an unseen bar and read back from it - when the game allows that, the bars go in
+  order of threat after all; when it doesn't, they stay alphabetical within each level.
+
 v1.2.5
 - The options window no longer pops up in a fight: right-click on the meter only opens it out of combat, and only for a
   quick click (letting go of the right mouse button over the meter after turning the camera opened it).

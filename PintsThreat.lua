@@ -39,6 +39,29 @@ local function ClassRGB(unit)
 	return 0.6, 0.6, 0.6
 end
 local function Hidden(v) return type(issecretvalue) == "function" and issecretvalue(v) end
+-- WoW Forever hides other players' threat numbers, but a status bar still draws them. An unseen bar is handed the hidden
+-- number and asked back what it shows - its value or how far its fill reaches - in case the game lets that through.
+-- If it does, the hidden bars can be put in order after all; if not, nil and they stay in aggro-level order.
+local probe
+local function Measure(v)
+	if v == nil or type(issecretvalue) ~= "function" then return nil end
+	if not probe then
+		probe = CreateFrame("StatusBar", nil, UIParent)
+		probe:SetSize(1000, 2); probe:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -2000, -2000); probe:SetAlpha(0)
+		probe:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8"); probe:SetMinMaxValues(0, 100)
+		probe:Show()
+	end
+	if not pcall(probe.SetValue, probe, v) then return nil end
+	local ok, x = pcall(probe.GetValue, probe)
+	if ok and type(x) == "number" and not Hidden(x) then return x end
+	local tex = probe:GetStatusBarTexture()
+	if tex then
+		local ok2, w = pcall(tex.GetWidth, tex)
+		if ok2 and type(w) == "number" and not Hidden(w) then return w / 10 end
+	end
+	return nil
+end
+PTH.Measure = Measure
 -- true / false, or nil when the game hides buffs right now (in combat on the modern client)
 local function HasBuff(unit, names)
 	for i = 1, 40 do
@@ -126,7 +149,15 @@ local function Read()
 				-- writes its percent itself (we just can't sort by it, so they go below the ones we can read)
 				if Hidden(isTanking) or Hidden(scaled) or Hidden(raw) or Hidden(value) then
 					if not isPet then
-						rows[#rows + 1] = { unit = u, guid = g, name = UnitName(u), secret = true, sScaled = scaled, sRaw = raw, sValue = value,
+						-- (how close they are to pulling: 3 tanking, 2 about to lose it, 1 about to pull, 0 not - the game often still
+						-- tells this when it hides the numbers, so the hidden ones can at least be put in that order)
+						local st = (not Hidden(status)) and status or nil
+						if st == nil and UnitThreatSituation then
+							local okS, s2 = pcall(UnitThreatSituation, u, mob)
+							if okS and not Hidden(s2) then st = s2 end
+						end
+						if not Hidden(isTanking) and isTanking then st = 3 end
+						rows[#rows + 1] = { unit = u, guid = g, name = UnitName(u), secret = true, sScaled = scaled, sRaw = raw, sValue = value, sStatus = st or -1, sKey = Measure(scaled),
 							tanking = (not Hidden(isTanking)) and isTanking or false, scaled = 0, raw = 0, value = -1, me = u == "player", pet = false, tps = 0 }
 					end
 					value = nil
@@ -139,6 +170,7 @@ local function Read()
 						me = u == "player", pet = (u == "pet" or u:find("pet")) and true or false, tps = TPS(g) }
 					-- raw / scaled = what it takes to pull (1.1 in melee, 1.3 at range)
 					r.ranged = (r.scaled > 0 and r.raw / r.scaled > 1.2) or false
+					r.sKey = r.scaled
 					rows[#rows + 1] = r
 					if isTanking then tank = r end
 				end
@@ -168,7 +200,16 @@ local function Read()
 	else
 		PTH.pull, PTH.ttp = nil, nil
 	end
-	table.sort(rows, function(a, b) if a.value ~= b.value then return a.value > b.value end return (a.name or "") < (b.name or "") end)
+	table.sort(rows, function(a, b)
+		-- (some hidden: everyone with a readable percent - read back or your own - in order of it, the scale the game shows)
+		if (a.secret or b.secret) and a.sKey and b.sKey and a.sKey ~= b.sKey then return a.sKey > b.sKey end
+		if a.value ~= b.value then return a.value > b.value end
+		-- (both hidden by the game: the one nearer to pulling aggro first)
+		if a.secret and b.secret and (a.sStatus or -1) ~= (b.sStatus or -1) then return (a.sStatus or -1) > (b.sStatus or -1) end
+		-- (read back through an unseen bar, when the game allows it)
+		if a.secret and b.secret and a.sKey and b.sKey and a.sKey ~= b.sKey then return a.sKey > b.sKey end
+		return (a.name or "") < (b.name or "")
+	end)
 	-- keep yourself in view even outside the top bars
 	if #rows > db.bars then
 		local myIdx
