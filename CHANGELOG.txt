@@ -1,5 +1,13 @@
 Pint's Threat Meter - Changelog
 
+v1.2.7
+- WoW Forever: one more way to sort hidden threat by number - each bar's fill, as the game drew it, is read a moment later
+  and used for the next sort (when the game lets that through). /pt sortcheck says whether it can.
+- WoW Forever: the pull-aggro warning no longer breaks the game's raid warning text when the player's name is hidden
+  (it says "Someone" instead).
+- Hidden in battlegrounds and arenas, where the game hides every player's threat from add-ons (so it can't be put in
+  order). /pth bg shows it there again.
+
 v1.2.6
 - WoW Forever: when the game hides other players' threat numbers (battlegrounds, often in a fight), their bars are
   put in order of how close each is to pulling aggro - tanking first - instead of alphabetically. Within the same

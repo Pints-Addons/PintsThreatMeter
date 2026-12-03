@@ -157,7 +157,7 @@ local function Read()
 							if okS and not Hidden(s2) then st = s2 end
 						end
 						if not Hidden(isTanking) and isTanking then st = 3 end
-						rows[#rows + 1] = { unit = u, guid = g, name = UnitName(u), secret = true, sScaled = scaled, sRaw = raw, sValue = value, sStatus = st or -1, sKey = Measure(scaled),
+						rows[#rows + 1] = { unit = u, guid = g, name = UnitName(u), secret = true, sScaled = scaled, sRaw = raw, sValue = value, sStatus = st or -1, sKey = Measure(scaled) or (PTH.seenPct and PTH.seenPct[g]),
 							tanking = (not Hidden(isTanking)) and isTanking or false, scaled = 0, raw = 0, value = -1, me = u == "player", pet = false, tps = 0 }
 					end
 					value = nil
@@ -248,6 +248,10 @@ end
 PTH.Style = Style
 
 local function ShouldHide()
+	-- (battlegrounds and arenas: the game hides everyone's threat from add-ons there, so the meter keeps out of the way.
+	-- /pth bg shows it there again)
+	local _, itype = IsInInstance()
+	if (itype == "pvp" or itype == "arena") and not db.showInBG then return true end
 	local inCombat = UnitAffectingCombat("player")
 	local solo = not IsInGroup() and not UnitExists("pet")
 	if db.hide == "nocombat" then return not inCombat end
@@ -256,8 +260,26 @@ local function ShouldHide()
 	return false
 end
 
+-- the bars as drawn: how far each hidden one's fill reaches, read a frame later (the game may let that through even when
+-- it hides the number), kept for the next sort
+local function ReadDrawn()
+	PTH.seenPct = PTH.seenPct or {}
+	PTH.sortDiag = PTH.sortDiag or { read = 0, hidden = 0 }
+	for _, b in ipairs(bars) do
+		if b:IsShown() and b.ptGuid then
+			local tex = b:GetStatusBarTexture()
+			local ok, w = pcall(tex.GetWidth, tex)
+			local ok2, full = pcall(b.GetWidth, b)
+			if ok and ok2 and type(w) == "number" and not Hidden(w) and type(full) == "number" and full > 0 then
+				PTH.seenPct[b.ptGuid] = w / full * 100; PTH.sortDiag.read = PTH.sortDiag.read + 1
+			else PTH.sortDiag.hidden = PTH.sortDiag.hidden + 1 end
+		end
+	end
+end
 local function Draw()
 	if not frame then return end
+	for _, b in ipairs(bars) do b.ptGuid = nil end
+	C_Timer.After(0, function() pcall(ReadDrawn) end)
 	if PTH.userHidden or ShouldHide() then frame:Hide(); return end
 	frame:Show()
 	local top = rows[1] and rows[1].value or 0
@@ -274,6 +296,7 @@ local function Draw()
 		if r.secret then
 			-- (hidden numbers: the bar shows the scaled percent the game hands over, 100 = pulls aggro)
 			b:SetMinMaxValues(0, 100); pcall(b.SetValue, b, r.sScaled or 0)
+			b.ptGuid = r.guid
 		else
 			b:SetMinMaxValues(0, 1); b:SetValue(top > 0 and (r.value / top) or 0)
 		end
@@ -355,6 +378,8 @@ local function Warn(msg)
 	lastWarn = now
 	if db.warnSound then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
 	if db.warnFlash then Flash() end
+	-- (a warning with a hidden part - the mob's name or a number the game hides - would break the game's warning frame)
+	if type(issecretvalue) == "function" and issecretvalue(msg) then return end
 	if RaidNotice_AddMessage and RaidWarningFrame then RaidNotice_AddMessage(RaidWarningFrame, msg, { r = 1, g = 0.3, b = 0.2 }) end
 end
 local function CheckWarnings()
@@ -367,7 +392,7 @@ local function CheckWarnings()
 		local worst
 		for _, r in ipairs(rows) do if not r.me and not r.pullBar and r.scaled and (not worst or r.scaled > worst.scaled) then worst = r end end
 		local over = worst and worst.scaled >= db.tankWarnPct and worst.value >= db.warnMin
-		if over and not wasOver then Warn((worst.name or "?") .. " is about to pull aggro (" .. math.floor(worst.scaled) .. "%)") end
+		if over and not wasOver then Warn(((not Hidden(worst.name) and worst.name) or "Someone") .. " is about to pull aggro (" .. math.floor(worst.scaled) .. "%)") end
 		wasOver = over and true or false
 	else
 		if me.tanking then wasOver = false; return end
@@ -500,6 +525,14 @@ SlashCmdList.PINTSTHREAT = function(msg)
 	msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 	if msg == "toggle" then PTH.userHidden = not PTH.userHidden; Update()
 	elseif msg == "off-tc2" then PTH.TC2Off()
+	elseif msg == "bg" then
+		db.showInBG = not db.showInBG
+		print("|cffd4a017Pint's|r Threat: in battlegrounds " .. (db.showInBG and "shown." or "hidden."))
+		if Update then pcall(Update) end
+	elseif msg == "sortcheck" then
+		local d = PTH.sortDiag or {}
+		print(("|cffd4a017Pint's|r Threat: hidden bars read back - by an unseen bar: %s; by the bars drawn: %d read, %d hidden by the game."):format(
+			(Measure(50) and "yes") or "no", d.read or 0, d.hidden or 0))
 	elseif msg == "minimap" then PTH.ToggleMinimap()
 	elseif msg == "test" then lastWarn = 0; Warn("Test: threat warning")
 	elseif msg == "" or msg == "options" then PTH.ToggleOptions()
